@@ -7,5 +7,8 @@ import (
 
 func AuthRoutes() {
 	// register
-	http.HandleFunc("/register", handler.RegistrasiHandler)
+	http.HandleFunc("/api/argogiri/register", handler.RegistrasiHandler)
+
+	// login
+	http.HandleFunc("/api/argogiri/login", handler.LoginHandler)
 }

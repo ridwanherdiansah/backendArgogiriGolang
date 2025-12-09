@@ -18,6 +18,8 @@ func main() {
 	// routes auth
 	routes.AuthRoutes()
 
+	routes.InitialRoutes()
+
 	log.Println("Server running on port 8081 ...")
 	http.ListenAndServe(":8081", nil)
 }

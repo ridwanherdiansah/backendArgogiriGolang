@@ -1,52 +1,85 @@
 package service
 
 import (
-	"database/sql"
+	"errors"
 	"fmt"
+	"golang/utils"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
-var DB *sql.DB
-
-// set db dari main
-func SetDB(db *sql.DB) {
-	DB = db
-}
+var (
+	ErrEmailExists   = errors.New("EMAIL_EXISTS")
+	ErrEmailNotFound = errors.New("EMAIL_NOT_FOUND")
+	ErrWrongPassword = errors.New("WRONG_PASSWORD")
+	ErrDBQuery       = errors.New("DB_QUERY_ERROR")
+)
 
 // REGISTRASI
-func Registrasi(name, email, password string) (int64, error) {
+func Registrasi(name, email, password string) error {
 
-	// check email
+	// 1. check email
 	exists, err := IsEmailExists(email)
 	if err != nil {
-		return 0, err
+		return err
 	}
 
 	if exists {
-		return 0, fmt.Errorf("EMAIL_EXISTS")
+		return ErrEmailExists
 	}
 
-	// hashed password
-	hashedPassword, err := HashedPassword(password)
+	// 2. hashed password
+	hashedPassword, err := utils.HashedPassword(password)
 	if err != nil {
-		return 0, fmt.Errorf("gagal hash password: %v", err)
+		return fmt.Errorf("gagal hash password: %v", ErrDBQuery)
 	}
 
-	// insert data
+	// 3. insert data
 	query := "INSERT INTO users (name, email, password) VALUES (?, ?, ?)"
 
-	result, err := DB.Exec(query, name, email, hashedPassword)
+	_, err = DB.Exec(query, name, email, hashedPassword)
 	if err != nil {
-		return 0, fmt.Errorf("gagal insert data: %v", err)
+		return fmt.Errorf("gagal insert data: %v", ErrDBQuery)
 	}
 
-	id, err := result.LastInsertId()
+	// 4. Jika lolos semua
+	return nil
+}
+
+// LOGIN
+func Login(email, password string) (string, error) {
+
+	// 1. Cek apakah email terdaftar
+	exists, err := IsEmailExists(email)
 	if err != nil {
-		return 0, fmt.Errorf("gagal mendapatakan ID:%v", err)
+		return "", err
 	}
 
-	return id, nil
+	if !exists {
+		return "", ErrEmailNotFound
+	}
+
+	// 2. Ambil hashed password saja
+	var id int
+	var hashedPassword string
+
+	query := "SELECT id, password FROM users WHERE email = ? LIMIT 1"
+	err = DB.QueryRow(query, email).Scan(&id, &hashedPassword)
+	if err != nil {
+		return "", ErrDBQuery
+	}
+
+	// 3. check password input dengan hash di database
+	err = bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(password))
+	if err != nil {
+		return "", ErrWrongPassword
+	}
+
+	// 4. generate id jika berhasil
+	identifier := utils.GenerateIdentifier(id)
+
+	// 5. Jika berhasil, return nil
+	return identifier, nil
 }
 
 // CHECK EMAIL
@@ -56,19 +89,8 @@ func IsEmailExists(email string) (bool, error) {
 
 	err := DB.QueryRow(query, email).Scan(&exists)
 	if err != nil {
-		return false, fmt.Errorf("gagal check email: %v", err)
+		return false, fmt.Errorf("gagal check email: %v", ErrDBQuery)
 	}
 
 	return exists, nil
-}
-
-// HASH PASSWORD
-func HashedPassword(password string) (string, error) {
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return "", err
-	}
-
-	return string(hashedPassword), nil
-
 }
